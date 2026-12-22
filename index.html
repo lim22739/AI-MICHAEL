@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI MICHAEL</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+  <meta name="theme-color" content="#0f172a" />
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>AI MICHAEL</h1>
+      <span id="status-badge" class="badge">Siap</span>
+    </header>
+
+    <section class="card">
+      <h2>Tambah Tugas Cepat</h2>
+      <form id="task-form">
+        <input type="text" id="task-title" placeholder="Judul tugas..." required />
+        <select id="task-category">
+          <option value="general">General</option>
+          <option value="work">Kerja</option>
+          <option value="personal">Pribadi</option>
+        </select>
+        <textarea id="task-notes" placeholder="Catatan tambahan (opsional)"></textarea>
+        <button type="submit">Simpan ke Supabase</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <h2>Daftar Tugas</h2>
+        <button id="refresh-btn" type="button" class="btn-secondary">Muat Ulang</button>
+      </div>
+      <div id="task-list" class="list">
+        <p class="muted">Memuat data...</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Log Aktivitas Terakhir</h2>
+      <pre id="log-output">Belum ada aktivitas.</pre>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
