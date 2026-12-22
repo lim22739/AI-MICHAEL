@@ -57,6 +57,21 @@ form {
   gap: 10px;
 }
 
+.voice-row {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-voice {
+  flex: 1;
+  background: #22c55e;
+  color: #052e16;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
 input, select, textarea, button {
   font-family: inherit;
   font-size: 0.95rem;
@@ -87,7 +102,7 @@ button {
   background: #334155;
   color: #f8fafc;
   padding: 6px 10px;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
 .section-header {
@@ -120,6 +135,27 @@ button {
 .task-meta {
   font-size: 0.75rem;
   color: #94a3b8;
+}
+
+.task-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.task-actions button {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.btn-done {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.btn-delete {
+  background: #ef4444;
+  color: #fef2f2;
 }
 
 .muted {
