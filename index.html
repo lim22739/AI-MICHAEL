@@ -16,6 +16,19 @@
     </header>
 
     <section class="card">
+      <h2>Perintah Suara / Teks (JARVIS Mode)</h2>
+      <div class="voice-row">
+        <button id="voice-btn" type="button" class="btn-voice">Bicara ke MICHAEL</button>
+        <button id="stop-voice-btn" type="button" class="btn-secondary">Stop</button>
+      </div>
+      <form id="cmd-form" class="mt-10">
+        <input type="text" id="cmd-input" placeholder="Contoh: buka maps ke kampus / tambah tugas belajar sql" />
+        <button type="submit">Jalankan Perintah</button>
+      </form>
+      <p id="jarvis-reply" class="muted mt-10">Menunggu perintah...</p>
+    </section>
+
+    <section class="card">
       <h2>Tambah Tugas Cepat</h2>
       <form id="task-form">
         <input type="text" id="task-title" placeholder="Judul tugas..." required />
