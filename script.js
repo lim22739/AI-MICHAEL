@@ -40,6 +40,54 @@ function speak(text) {
   }
 }
 
+function showFallbackLink(label, url) {
+  jarvisReply.innerHTML = `${escapeHtml(jarvisReply.textContent)} — <a href="${url}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;font-weight:600;">${escapeHtml(label)}</a>`;
+}
+
+function openExternalUrl(url, label = "Buka tautan") {
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) {
+    window.location.href = url;
+    showFallbackLink(label, url);
+  }
+}
+
+function extractMapsQuery(rawText, payload) {
+  const cleanedPayload = (payload || "").trim();
+  if (cleanedPayload) return cleanedPayload;
+  const extracted = rawText
+    .replace(/buka\s+(google\s+)?maps(\s+ke|\s+di)?/i, "")
+    .replace(/rute\s+(ke|di)?/i, "")
+    .trim();
+  return extracted || "Brigjen Katamso No. 2, Medan";
+}
+
+function parseAlarmPayload(rawText, payload) {
+  const source = (payload || rawText || "").trim();
+  const timeMatch = source.match(/(\d{1,2})[:.](\d{2})/) || source.match(/\bjam\s*(\d{1,2})\b/i);
+
+  let hour = 7;
+  let minute = 0;
+
+  if (timeMatch) {
+    hour = Math.min(23, Math.max(0, parseInt(timeMatch[1], 10)));
+    minute = timeMatch[2] ? Math.min(59, Math.max(0, parseInt(timeMatch[2], 10))) : 0;
+  }
+
+  const labelPart = source.includes("|") ? source.split("|")[1].trim() : "";
+  const label = labelPart || "AI MICHAEL";
+  return { hour, minute, label };
+}
+
+function openDeviceAlarm(hour, minute, label) {
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  const intentUrl = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(label)};end`;
+
+  showFallbackLink(`Set Alarm ${hh}:${mm}`, intentUrl);
+  window.location.href = intentUrl;
+}
+
 async function insertLog(userPrompt, intentName, sqlSummary, resultStatus = "ok") {
   await fetch(`${SUPABASE_URL}/rest/v1/agent_logs`, {
     method: "POST",
@@ -175,7 +223,6 @@ async function runCommand(rawText) {
 
   setStatus("Berpikir...");
   try {
-    // Perintah instan lokal (tanpa nunggu AI)
     if (lower.includes("jam berapa") || lower.includes("tanggal berapa")) {
       const now = new Date().toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short" });
       await insertLog(text, "time_check", "LOCAL_CLOCK", "ok");
@@ -185,32 +232,67 @@ async function runCommand(rawText) {
       return;
     }
 
-    // Kirim ke Otak Gemini via Supabase Edge Function
-    const ai = await askGeminiBrain(text);
-    const reply = ai.reply || "Siap, sudah diproses.";
-    const action = ai.action || "none";
-    const payload = (ai.payload || "").trim();
+    let reply = "Siap, sudah diproses.";
+    let action = "none";
+    let payload = "";
+
+    try {
+      const ai = await askGeminiBrain(text);
+      reply = ai.reply || reply;
+      action = ai.action || action;
+      payload = (ai.payload || "").trim();
+    } catch (aiErr) {
+      if (lower.includes("maps")) {
+        action = "open_maps";
+        payload = extractMapsQuery(text, "");
+        reply = `Membuka Google Maps ke ${payload}.`;
+        showLog(`Fallback lokal maps (AI error: ${aiErr.message})`);
+      } else if (lower.includes("alarm")) {
+        action = "set_alarm";
+        payload = text;
+        reply = "Menyiapkan alarm.";
+        showLog(`Fallback lokal alarm (AI error: ${aiErr.message})`);
+      } else {
+        throw aiErr;
+      }
+    }
+
+    if (action === "open_maps" || lower.includes("maps")) {
+      const mapsQuery = extractMapsQuery(text, payload);
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`;
+      await insertLog(text, "open_maps", `MAPS: ${mapsQuery}`, "ok");
+      speak(reply || `Membuka Google Maps ke ${mapsQuery}.`);
+      showLog(`[AI open_maps] ${mapsQuery}`);
+      openExternalUrl(mapsUrl, "Buka Google Maps");
+      setStatus("Terhubung");
+      return;
+    }
+
+    if (action === "set_alarm" || lower.includes("alarm")) {
+      const { hour, minute, label } = parseAlarmPayload(text, payload);
+      const hh = String(hour).padStart(2, "0");
+      const mm = String(minute).padStart(2, "0");
+      await insertLog(text, "set_alarm", `ALARM ${hh}:${mm} (${label})`, "ok");
+      await createTaskDirect(`Alarm ${hh}:${mm} - ${label}`, "general", "Dicatat oleh AI MICHAEL");
+      speak(reply || `Menyiapkan alarm jam ${hh}:${mm}.`);
+      showLog(`[AI set_alarm] ${hh}:${mm} - ${label}`);
+      openDeviceAlarm(hour, minute, label);
+      setStatus("Terhubung");
+      return;
+    }
 
     await insertLog(text, action, `AI_BRAIN: ${payload || reply}`, "ok");
     speak(reply);
     showLog(`[AI ${action}] ${reply}`);
 
-    if (action === "open_maps") {
-      const query = encodeURIComponent(payload || "Medan");
-      setTimeout(() => {
-        window.location.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
-      }, 800);
-    } else if (action === "open_youtube") {
+    if (action === "open_youtube") {
       const query = encodeURIComponent(payload);
-      setTimeout(() => {
-        window.location.href = query
-          ? `https://m.youtube.com/results?search_query=${query}`
-          : "https://m.youtube.com";
-      }, 800);
+      const ytUrl = query
+        ? `https://m.youtube.com/results?search_query=${query}`
+        : "https://m.youtube.com";
+      openExternalUrl(ytUrl, "Buka YouTube");
     } else if (action === "open_whatsapp") {
-      setTimeout(() => {
-        window.location.href = "https://wa.me/";
-      }, 800);
+      openExternalUrl("https://wa.me/", "Buka WhatsApp");
     } else if (action === "create_task" && payload) {
       await createTaskDirect(payload, "general", "Dibuat oleh AI MICHAEL (Gemini)");
     }
