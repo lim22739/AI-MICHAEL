@@ -150,57 +150,76 @@ async function deleteTask(id) {
   }
 }
 
+async function askGeminiBrain(prompt) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-brain`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+      "apikey": SUPABASE_ANON_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ prompt })
+  });
+
+  if (!res.ok) {
+    throw new Error(`Edge Function HTTP ${res.status}: ${await res.text()}`);
+  }
+
+  return await res.json();
+}
+
 async function runCommand(rawText) {
   const text = rawText.trim();
   if (!text) return;
   const lower = text.toLowerCase();
 
+  setStatus("Berpikir...");
   try {
-    if (lower.startsWith("buka maps") || lower.includes("google maps")) {
-      const query = encodeURIComponent(text.replace(/buka (google )?maps( ke)?/i, "").trim() || "Medan");
-      await insertLog(text, "open_maps", `INTENT geo:0,0?q=${query}`, "ok");
-      speak("Membuka Google Maps.");
-      window.location.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
-      return;
-    }
-
-    if (lower.startsWith("buka youtube")) {
-      const query = encodeURIComponent(text.replace(/buka youtube/i, "").trim());
-      await insertLog(text, "open_youtube", `INTENT youtube:${query}`, "ok");
-      speak("Membuka YouTube.");
-      window.location.href = query ? `https://m.youtube.com/results?search_query=${query}` : "https://m.youtube.com";
-      return;
-    }
-
-    if (lower.startsWith("buka wa") || lower.startsWith("buka whatsapp")) {
-      await insertLog(text, "open_whatsapp", "INTENT whatsapp://send", "ok");
-      speak("Membuka WhatsApp.");
-      window.location.href = "https://wa.me/";
-      return;
-    }
-
+    // Perintah instan lokal (tanpa nunggu AI)
     if (lower.includes("jam berapa") || lower.includes("tanggal berapa")) {
       const now = new Date().toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short" });
       await insertLog(text, "time_check", "LOCAL_CLOCK", "ok");
       speak(`Sekarang ${now}.`);
       showLog(`Waktu: ${now}`);
+      setStatus("Terhubung");
       return;
     }
 
-    if (lower.startsWith("tambah tugas") || lower.startsWith("catat tugas")) {
-      const title = text.replace(/^(tambah|catat) tugas/i, "").trim() || "Tugas baru";
-      await createTaskDirect(title, "general", "Dibuat via perintah MICHAEL");
-      speak(`Tugas ${title} sudah disimpan.`);
-      return;
+    // Kirim ke Otak Gemini via Supabase Edge Function
+    const ai = await askGeminiBrain(text);
+    const reply = ai.reply || "Siap, sudah diproses.";
+    const action = ai.action || "none";
+    const payload = (ai.payload || "").trim();
+
+    await insertLog(text, action, `AI_BRAIN: ${payload || reply}`, "ok");
+    speak(reply);
+    showLog(`[AI ${action}] ${reply}`);
+
+    if (action === "open_maps") {
+      const query = encodeURIComponent(payload || "Medan");
+      setTimeout(() => {
+        window.location.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
+      }, 800);
+    } else if (action === "open_youtube") {
+      const query = encodeURIComponent(payload);
+      setTimeout(() => {
+        window.location.href = query
+          ? `https://m.youtube.com/results?search_query=${query}`
+          : "https://m.youtube.com";
+      }, 800);
+    } else if (action === "open_whatsapp") {
+      setTimeout(() => {
+        window.location.href = "https://wa.me/";
+      }, 800);
+    } else if (action === "create_task" && payload) {
+      await createTaskDirect(payload, "general", "Dibuat oleh AI MICHAEL (Gemini)");
     }
 
-    await insertLog(text, "unmapped_intent", "NO_DEVICE_ACTION", "ok");
-    speak("Perintah tercatat di log. Untuk kontrol sistem seperti senter atau alarm, hubungkan webhook ke MacroDroid.");
-    showLog(`Log tersimpan: ${text}`);
+    setStatus("Terhubung");
   } catch (err) {
     setStatus("Error", true);
     showLog(`Gagal jalankan perintah: ${err.message}`);
-    speak("Terjadi kesalahan saat menjalankan perintah.");
+    speak("Maaf, gagal terhubung ke otak AI.");
   }
 }
 
